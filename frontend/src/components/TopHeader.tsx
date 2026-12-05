@@ -3,17 +3,21 @@ import {
   Menu,
   ChevronRight,
   Calendar,
-  Bell,
+  LogOut,
   ChevronDown,
   User,
 } from 'lucide-react';
 import type { ActiveTab } from '../App';
+import type { AuthUser, SemesterOption } from '../types';
 
 interface TopHeaderProps {
   activeTab: ActiveTab;
-  selectedSemester: string;
-  onChangeSemester: (semester: string) => void;
+  semesters: SemesterOption[];
+  selectedSemesterId: number;
+  onChangeSemesterId: (semesterId: number) => void;
   onOpenMobileSidebar: () => void;
+  user: AuthUser;
+  onLogout: () => void;
 }
 
 const SECTION_TITLES: Record<ActiveTab, string> = {
@@ -23,17 +27,14 @@ const SECTION_TITLES: Record<ActiveTab, string> = {
   reports: 'Reports & Analytics',
 };
 
-const SAMPLE_SEMESTERS = [
-  'Semester 7 (2026–27)',
-  'Semester 6 (2025–26)',
-  'Semester 5 (2025–26)',
-];
-
 export const TopHeader: React.FC<TopHeaderProps> = ({
   activeTab,
-  selectedSemester,
-  onChangeSemester,
+  semesters,
+  selectedSemesterId,
+  onChangeSemesterId,
   onOpenMobileSidebar,
+  user,
+  onLogout,
 }) => {
   const currentTitle = SECTION_TITLES[activeTab];
 
@@ -72,44 +73,40 @@ export const TopHeader: React.FC<TopHeaderProps> = ({
             <Calendar className="w-4 h-4 text-ink-muted absolute left-3 pointer-events-none" />
             <select
               aria-label="Select academic semester"
-              value={selectedSemester}
-              onChange={(e) => onChangeSemester(e.target.value)}
+              value={selectedSemesterId}
+              onChange={(e) => onChangeSemesterId(Number(e.target.value))}
               className="osras-select pl-9 pr-8 py-1.5 text-xs sm:text-sm"
             >
-              {SAMPLE_SEMESTERS.map((sem) => (
-                <option key={sem} value={sem}>
-                  {sem}
+              {semesters.map((sem) => (
+                <option key={sem.id} value={sem.id}>
+                  {sem.label}
                 </option>
               ))}
             </select>
             <ChevronDown className="w-4 h-4 text-ink-muted absolute right-2.5 pointer-events-none" />
           </div>
 
-          <button
-            type="button"
-            aria-label="Notifications"
-            title="Notifications"
-            className="relative p-2 rounded-lg bg-canvas border border-line text-ink hover:bg-slate-100 transition-colors"
-          >
-            <Bell className="w-4 h-4" />
-            <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-royal-600" />
-          </button>
-
-          <button
-            type="button"
-            aria-label="Admin profile"
-            className="flex items-center gap-2.5 pl-2 pr-2.5 py-1.5 rounded-lg bg-white border border-line hover:bg-canvas transition-colors"
-          >
+          <div className="flex items-center gap-2.5 pl-2 pr-3 py-1.5 rounded-lg bg-white border border-line">
             <div className="w-7 h-7 rounded-md bg-navy-900 text-white flex items-center justify-center shrink-0">
               <User className="w-4 h-4" />
             </div>
             <div className="hidden md:block text-left">
               <p className="text-xs font-semibold text-ink leading-tight">
-                Admin User
+                {user.fullName}
               </p>
-              <p className="text-xs text-ink-muted leading-tight">Exam Cell</p>
+              <p className="text-xs text-ink-muted leading-tight">{user.role}</p>
             </div>
-            <ChevronDown className="w-4 h-4 text-ink-muted hidden sm:block" />
+          </div>
+
+          <button
+            type="button"
+            onClick={onLogout}
+            aria-label="Sign out"
+            title="Sign out"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-canvas border border-line text-xs font-semibold text-ink hover:bg-red-50 hover:text-danger hover:border-red-200 transition-colors"
+          >
+            <LogOut className="w-4 h-4" />
+            <span className="hidden sm:inline">Sign Out</span>
           </button>
         </div>
       </div>

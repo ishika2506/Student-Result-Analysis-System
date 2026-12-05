@@ -1,10 +1,11 @@
 import React, { useMemo, useState } from 'react';
-import { StudentResult } from '../types';
+import { DepartmentOption, SemesterOption, StudentResult } from '../types';
 import { exportStudentsToCsv } from '../utils/exportCsv';
 import {
   Users,
   CheckCircle2,
   AlertCircle,
+  AlertTriangle,
   TrendingUp,
   Trophy,
   Medal,
@@ -34,6 +35,12 @@ import {
 
 interface ClassOverviewProps {
   students: StudentResult[];
+  departments: DepartmentOption[];
+  semesters: SemesterOption[];
+  selectedDepartmentId: number;
+  onChangeDepartmentId: (id: number) => void;
+  selectedSemesterId: number;
+  onChangeSemesterId: (id: number) => void;
   onSelectStudent: (student: StudentResult) => void;
 }
 
@@ -55,19 +62,6 @@ type StatusFilter = 'ALL' | 'PASS' | 'FAIL';
 type SortField = 'rank' | 'percentage' | 'totalMarks';
 type SortDirection = 'asc' | 'desc';
 
-const DEPARTMENT_OPTIONS = [
-  'B.Tech CSE (AI & Data Science)',
-  'B.Tech Computer Science & Engineering',
-  'B.Tech Information Technology',
-  'B.Tech Electronics & Communication',
-];
-
-const SEMESTER_OPTIONS = [
-  'Semester 7 (2026–27)',
-  'Semester 6 (2025–26)',
-  'Semester 5 (2025–26)',
-];
-
 const GRADE_META: Record<string, { label: string; color: string; order: number }> = {
   O: { label: 'O (Outstanding)', color: '#142B52', order: 1 },
   'A+': { label: 'A+ (Excellent)', color: '#2563EB', order: 2 },
@@ -80,14 +74,16 @@ const GRADE_META: Record<string, { label: string; color: string; order: number }
 
 export const ClassOverview: React.FC<ClassOverviewProps> = ({
   students,
+  departments,
+  semesters,
+  selectedDepartmentId,
+  onChangeDepartmentId,
+  selectedSemesterId,
+  onChangeSemesterId,
   onSelectStudent,
 }) => {
-  const [selectedDepartment, setSelectedDepartment] = useState<string>(
-    DEPARTMENT_OPTIONS[0]
-  );
-  const [selectedSemester, setSelectedSemester] = useState<string>(
-    SEMESTER_OPTIONS[0]
-  );
+  const selectedSemesterLabel =
+    semesters.find((s) => s.id === selectedSemesterId)?.label ?? 'Current Semester';
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('ALL');
   const [sortField, setSortField] = useState<SortField>('rank');
@@ -125,6 +121,10 @@ export const ClassOverview: React.FC<ClassOverviewProps> = ({
   }, [students]);
 
   const toppers = rankedByPerformance.slice(0, 3);
+  const atRiskStudents = useMemo(
+    () => students.filter((s) => s.isAtRisk),
+    [students]
+  );
 
   const subjectChartData: SubjectAveragePoint[] = useMemo(() => {
     const map: Record<string, { total: number; count: number }> = {};
@@ -275,13 +275,13 @@ export const ClassOverview: React.FC<ClassOverviewProps> = ({
             <Building2 className="w-4 h-4 text-ink-muted absolute left-3 pointer-events-none" />
             <select
               aria-label="Select department"
-              value={selectedDepartment}
-              onChange={(e) => setSelectedDepartment(e.target.value)}
+              value={selectedDepartmentId}
+              onChange={(e) => onChangeDepartmentId(Number(e.target.value))}
               className="osras-select w-full sm:w-auto pl-9 pr-8"
             >
-              {DEPARTMENT_OPTIONS.map((dept) => (
-                <option key={dept} value={dept}>
-                  {dept}
+              {departments.map((dept) => (
+                <option key={dept.id} value={dept.id}>
+                  {dept.name}
                 </option>
               ))}
             </select>
@@ -292,13 +292,13 @@ export const ClassOverview: React.FC<ClassOverviewProps> = ({
             <Calendar className="w-4 h-4 text-ink-muted absolute left-3 pointer-events-none" />
             <select
               aria-label="Select semester"
-              value={selectedSemester}
-              onChange={(e) => setSelectedSemester(e.target.value)}
+              value={selectedSemesterId}
+              onChange={(e) => onChangeSemesterId(Number(e.target.value))}
               className="osras-select w-full sm:w-auto pl-9 pr-8"
             >
-              {SEMESTER_OPTIONS.map((sem) => (
-                <option key={sem} value={sem}>
-                  {sem}
+              {semesters.map((sem) => (
+                <option key={sem.id} value={sem.id}>
+                  {sem.label}
                 </option>
               ))}
             </select>
@@ -325,7 +325,7 @@ export const ClassOverview: React.FC<ClassOverviewProps> = ({
             </div>
           </div>
           <p className="text-xs font-medium text-royal-600 mt-3">
-            Active students in {selectedSemester.split(' ')[0]} {selectedSemester.split(' ')[1]}
+            Active students in {selectedSemesterLabel.split(' ')[0]} {selectedSemesterLabel.split(' ')[1] ?? ''}
           </p>
         </div>
 
@@ -614,6 +614,56 @@ export const ClassOverview: React.FC<ClassOverviewProps> = ({
         </section>
       </div>
 
+      {/* SECTION 5.5: AT-RISK EARLY WARNING */}
+      {atRiskStudents.length > 0 && (
+        <section className="osras-card p-6 border-l-4 border-l-warning space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-3 border-b border-line">
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-lg bg-amber-50 border border-amber-200 text-warning flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="osras-card-title text-navy-900">
+                  At-Risk (Slow Learner) Early Warning
+                </h3>
+                <p className="osras-caption">
+                  Students flagged for CGPA &lt; 6.0, &gt; 2 active backlogs, or SGPA drop &gt; 1.5 pts
+                </p>
+              </div>
+            </div>
+            <span className="osras-badge-warn self-start sm:self-auto">
+              {atRiskStudents.length} Flagged
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+            {atRiskStudents.map((st) => (
+              <button
+                type="button"
+                key={st.rollNumber}
+                onClick={() => onSelectStudent(st)}
+                className="text-left p-4 rounded-xl bg-amber-50/40 border border-amber-200 hover:border-warning transition-colors space-y-1.5"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-sm font-bold text-ink truncate">{st.name}</span>
+                  <span className="text-xs font-mono text-ink-muted">Roll {st.rollNumber}</span>
+                </div>
+                <p className="text-xs text-ink-muted tabular-nums">
+                  SGPA: <strong className="text-ink">{st.sgpa}</strong> · CGPA:{' '}
+                  <strong className="text-ink">{st.cgpa ?? st.sgpa}</strong> · Backlogs:{' '}
+                  <strong className="text-danger">{st.failedSubjectsCount}</strong>
+                </p>
+                {st.atRiskReasons && st.atRiskReasons.length > 0 && (
+                  <p className="text-xs font-medium text-warning">
+                    {st.atRiskReasons.join(' · ')}
+                  </p>
+                )}
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+
       {/* SECTION 6: STUDENT RESULTS LEDGER */}
       <section className="osras-card overflow-hidden">
         <div className="p-6 border-b border-line flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
@@ -771,13 +821,23 @@ export const ClassOverview: React.FC<ClassOverviewProps> = ({
                         {st.sgpa}
                       </td>
                       <td className="osras-td text-center">
-                        {st.status === 'PASS' ? (
-                          <span className="osras-badge-pass">PASS</span>
-                        ) : (
-                          <span className="osras-badge-fail">
-                            BACKLOG ({st.failedSubjectsCount})
-                          </span>
-                        )}
+                        <div className="inline-flex flex-wrap items-center justify-center gap-1.5">
+                          {st.status === 'PASS' ? (
+                            <span className="osras-badge-pass">PASS</span>
+                          ) : (
+                            <span className="osras-badge-fail">
+                              BACKLOG ({st.failedSubjectsCount})
+                            </span>
+                          )}
+                          {st.isAtRisk && (
+                            <span
+                              title={st.atRiskReasons?.join(', ')}
+                              className="osras-badge-warn"
+                            >
+                              AT-RISK
+                            </span>
+                          )}
+                        </div>
                       </td>
                       <td className="osras-td text-right">
                         <button

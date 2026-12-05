@@ -11,12 +11,13 @@ import {
   X,
 } from 'lucide-react';
 import type { ActiveTab } from '../App';
+import type { UserRole } from '../types';
 
 interface SidebarNavItem {
   id: ActiveTab;
   label: string;
   icon: React.ComponentType<{ className?: string }>;
-  implemented: boolean;
+  roles: UserRole[];
 }
 
 interface SidebarProps {
@@ -28,13 +29,14 @@ interface SidebarProps {
   isMobileOpen: boolean;
   onCloseMobile: () => void;
   studentCount: number;
+  userRole: UserRole;
 }
 
 const NAV_ITEMS: SidebarNavItem[] = [
-  { id: 'overview', label: 'Class Overview', icon: BarChart3, implemented: true },
-  { id: 'upload', label: 'Upload Results', icon: UploadCloud, implemented: true },
-  { id: 'search', label: 'Student Lookup', icon: Search, implemented: true },
-  { id: 'reports', label: 'Reports & Analytics', icon: FileSpreadsheet, implemented: true },
+  { id: 'overview', label: 'Class Overview', icon: BarChart3, roles: ['ADMIN', 'HOD', 'FACULTY'] },
+  { id: 'upload', label: 'Upload Results', icon: UploadCloud, roles: ['ADMIN', 'HOD', 'FACULTY'] },
+  { id: 'search', label: 'Student Lookup', icon: Search, roles: ['ADMIN', 'HOD', 'FACULTY', 'STUDENT'] },
+  { id: 'reports', label: 'Reports & Analytics', icon: FileSpreadsheet, roles: ['ADMIN', 'HOD', 'FACULTY'] },
 ];
 
 export const Sidebar: React.FC<SidebarProps> = ({
@@ -46,8 +48,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
   isMobileOpen,
   onCloseMobile,
   studentCount,
+  userRole,
 }) => {
-  const visibleNavItems = NAV_ITEMS.filter((item) => item.implemented);
+  const visibleNavItems = NAV_ITEMS.filter((item) => item.roles.includes(userRole));
 
   const handleNavClick = (tab: ActiveTab) => {
     onSelectTab(tab);
@@ -187,14 +190,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
           <button
             type="button"
             onClick={handleResetClick}
-            title={isCollapsed ? 'Reset Demo Data' : undefined}
+            title={isCollapsed ? 'Refresh Data' : undefined}
             className={`w-full osras-btn-secondary ${
               isCollapsed ? 'lg:justify-center lg:px-0' : ''
             }`}
           >
             <RotateCcw className="w-4 h-4 text-ink-muted shrink-0" />
             <span className={isCollapsed ? 'lg:hidden' : 'truncate'}>
-              Reset Demo Data
+              Refresh Data
             </span>
           </button>
         </div>

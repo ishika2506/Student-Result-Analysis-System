@@ -2,6 +2,11 @@ import React, { useMemo } from 'react';
 import { StudentResult } from '../types';
 import { exportStudentsToCsv } from '../utils/exportCsv';
 import {
+  computeNaacSummary,
+  computeNbaAttainment,
+  exportAccreditationWorkbook,
+} from '../utils/exportExcel';
+import {
   Users,
   CheckCircle2,
   XCircle,
@@ -9,12 +14,14 @@ import {
   ArrowUpCircle,
   ArrowDownCircle,
   FileDown,
+  FileSpreadsheet,
   Printer,
   Lightbulb,
   BookOpen,
   AlertTriangle,
   Sparkles,
   Award,
+  ClipboardCheck,
 } from 'lucide-react';
 import {
   BarChart,
@@ -264,8 +271,22 @@ export const ReportsAnalytics: React.FC<ReportsAnalyticsProps> = ({
     };
   }, [students]);
 
+  const naacSummary = useMemo(
+    () => computeNaacSummary(students, semesterLabel),
+    [students, semesterLabel]
+  );
+
+  const nbaAttainment = useMemo(
+    () => computeNbaAttainment(students),
+    [students]
+  );
+
   const handleExportCsv = () => {
     exportStudentsToCsv(students, 'osras_analytics_report.csv');
+  };
+
+  const handleExportExcel = () => {
+    exportAccreditationWorkbook(students, semesterLabel, 'osras_accreditation_report.xlsx');
   };
 
   return (
@@ -293,10 +314,20 @@ export const ReportsAnalytics: React.FC<ReportsAnalyticsProps> = ({
             type="button"
             onClick={handleExportCsv}
             disabled={analytics.totalStudents === 0}
-            className="osras-btn-primary"
+            className="osras-btn-secondary"
           >
             <FileDown className="w-4 h-4" />
             <span>Export CSV</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleExportExcel}
+            disabled={analytics.totalStudents === 0}
+            className="osras-btn-primary"
+          >
+            <FileSpreadsheet className="w-4 h-4" />
+            <span>Export Excel (.xlsx)</span>
           </button>
         </div>
       </section>
@@ -740,6 +771,116 @@ export const ReportsAnalytics: React.FC<ReportsAnalyticsProps> = ({
         </div>
       </section>
 
+      {/* SECTION 3.5: ACCREDITATION COMPLIANCE (NAAC & NBA) */}
+      <section aria-label="Accreditation compliance" className="space-y-6">
+        <div className="osras-card overflow-hidden">
+          <div className="p-6 border-b border-line flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-lg bg-blue-50 border border-blue-200 text-royal-600 flex items-center justify-center shrink-0">
+              <ClipboardCheck className="w-5 h-5" />
+            </div>
+            <div>
+              <h3 className="osras-card-title text-navy-900">
+                NAAC Criteria 2.6 — Student Performance Summary
+              </h3>
+              <p className="osras-caption">
+                Class division breakdown and pass metrics for {semesterLabel}
+              </p>
+            </div>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr>
+                  <th className="osras-th">Appeared</th>
+                  <th className="osras-th">Passed</th>
+                  <th className="osras-th">Failed</th>
+                  <th className="osras-th">Pass %</th>
+                  <th className="osras-th">Distinction (&ge;75%)</th>
+                  <th className="osras-th">First Class (60–74%)</th>
+                  <th className="osras-th">Second Class (50–59%)</th>
+                  <th className="osras-th">Pass Class (&lt;50%)</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr className="hover:bg-canvas">
+                  <td className="osras-td font-semibold tabular-nums">{naacSummary.appeared}</td>
+                  <td className="osras-td font-semibold text-success tabular-nums">{naacSummary.passed}</td>
+                  <td className="osras-td font-semibold text-danger tabular-nums">{naacSummary.failed}</td>
+                  <td className="osras-td font-bold text-royal-600 tabular-nums">{naacSummary.passPercentage}%</td>
+                  <td className="osras-td tabular-nums">{naacSummary.distinction}</td>
+                  <td className="osras-td tabular-nums">{naacSummary.firstClass}</td>
+                  <td className="osras-td tabular-nums">{naacSummary.secondClass}</td>
+                  <td className="osras-td tabular-nums">{naacSummary.passClass}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div className="osras-card overflow-hidden">
+          <div className="p-6 border-b border-line">
+            <h3 className="osras-card-title text-navy-900">
+              NBA Course Outcome (CO) Attainment Matrix
+            </h3>
+            <p className="osras-caption mt-0.5">
+              Subject-wise pass rate, mean marks, and attainment level
+            </p>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr>
+                  <th className="osras-th">Course Code</th>
+                  <th className="osras-th">Course Name</th>
+                  <th className="osras-th text-right tabular-nums">Appeared</th>
+                  <th className="osras-th text-right tabular-nums">Passed</th>
+                  <th className="osras-th text-right tabular-nums">Pass Rate</th>
+                  <th className="osras-th text-right tabular-nums">Mean Marks</th>
+                  <th className="osras-th text-center">Attainment</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-line">
+                {nbaAttainment.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} className="py-8 text-center text-sm text-ink-muted">
+                      No course records available.
+                    </td>
+                  </tr>
+                ) : (
+                  nbaAttainment.map((row) => (
+                    <tr key={row.courseName} className="hover:bg-canvas">
+                      <td className="osras-td font-mono text-ink-muted">{row.courseCode}</td>
+                      <td className="osras-td font-medium">{row.courseName}</td>
+                      <td className="osras-td text-right tabular-nums">{row.appeared}</td>
+                      <td className="osras-td text-right tabular-nums">{row.passed}</td>
+                      <td className="osras-td text-right font-semibold tabular-nums text-royal-600">
+                        {row.passRate}%
+                      </td>
+                      <td className="osras-td text-right tabular-nums">{row.meanMarks}</td>
+                      <td className="osras-td text-center">
+                        <span
+                          className={
+                            row.attainmentLevel === 'Level 3'
+                              ? 'osras-badge-pass'
+                              : row.attainmentLevel === 'Level 2' || row.attainmentLevel === 'Level 1'
+                              ? 'osras-badge-warn'
+                              : 'osras-badge-fail'
+                          }
+                        >
+                          {row.attainmentLevel}
+                        </span>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
       {/* SECTION 4: REPORT EXPORT */}
       <section className="osras-card p-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 print:hidden">
         <div>
@@ -754,10 +895,20 @@ export const ReportsAnalytics: React.FC<ReportsAnalyticsProps> = ({
             type="button"
             onClick={handleExportCsv}
             disabled={analytics.totalStudents === 0}
-            className="osras-btn-primary"
+            className="osras-btn-secondary"
           >
             <FileDown className="w-4 h-4" />
             <span>Export CSV</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleExportExcel}
+            disabled={analytics.totalStudents === 0}
+            className="osras-btn-primary"
+          >
+            <FileSpreadsheet className="w-4 h-4" />
+            <span>Export Excel (.xlsx)</span>
           </button>
 
           <button

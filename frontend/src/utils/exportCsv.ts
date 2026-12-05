@@ -4,7 +4,7 @@ export function exportStudentsToCsv(
   students: StudentResult[],
   filename = 'student_result_analysis.csv'
 ): void {
-  const headers = ['Rank', 'Roll No', 'Name', 'Total Marks', 'Percentage', 'SGPA', 'Status'];
+  const headers = ['Rank', 'Roll No', 'Name', 'Total Marks', 'Percentage', 'SGPA', 'CGPA', 'Status', 'At-Risk'];
   const rows = students.map((s) => [
     s.rank ?? '',
     s.rollNumber,
@@ -12,7 +12,9 @@ export function exportStudentsToCsv(
     s.totalMarks,
     s.percentage,
     s.sgpa,
+    s.cgpa ?? s.sgpa,
     s.status,
+    s.isAtRisk ? 'YES' : 'NO',
   ]);
   const csvContent =
     'data:text/csv;charset=utf-8,' +

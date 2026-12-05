@@ -1,13 +1,17 @@
 import React, { useRef, useState } from 'react';
 import { StudentResult } from '../types';
 import {
+  analyzeCsvText,
+  analyzeExcelBuffer,
+  ValidationResult,
+} from '../utils/parseRoster';
+import {
   UploadCloud,
   FileText,
   CheckCircle2,
   AlertCircle,
   AlertTriangle,
   ArrowLeft,
-  Database,
   Trash2,
   Play,
   Info,
@@ -17,167 +21,8 @@ import {
 } from 'lucide-react';
 
 interface UploadSectionProps {
-  onDataParsed: (students: StudentResult[]) => void;
+  onDataParsed: (students: StudentResult[], fileName: string) => Promise<void>;
   onSwitchToOverview: () => void;
-}
-
-interface ValidationResult {
-  students: StudentResult[];
-  subjectHeaders: string[];
-  columnCount: number;
-  errors: string[];
-  warnings: string[];
-}
-
-const SAMPLE_CSV_TEMPLATE = `RollNo,Name,CloudComputing,MachineLearning,CyberSecurity,SoftwareEngg,WebTechLab
-101,Aarav Sharma,92,88,95,84,96
-102,Bhavna Patel,78,82,70,75,88
-103,Chirag Verma,32,28,55,45,60
-104,Divya Nair,94,91,89,95,98
-105,Eshan Khan,65,72,68,70,75
-106,Farhan Ali,42,50,48,55,62
-107,Gauri Deshmukh,85,88,90,82,91
-108,Harsh Mehta,35,62,58,48,70
-109,Isha Singhania,74,80,78,82,85
-110,Jayesh Rathore,88,85,91,89,94`;
-
-function analyzeAndParseCsv(content: string): ValidationResult {
-  const errors: string[] = [];
-  const warnings: string[] = [];
-  const rawLines = content.replace(/\r\n/g, '\n').trim().split('\n');
-
-  if (!content.trim() || rawLines.length < 2) {
-    return {
-      students: [],
-      subjectHeaders: [],
-      columnCount: 0,
-      errors: ['The CSV must contain at least a header row and 1 student record.'],
-      warnings: [],
-    };
-  }
-
-  const headers = rawLines[0].split(',').map((h) => h.trim());
-  const subjectNames = headers.slice(2);
-
-  if (headers.length < 3 || subjectNames.some((h) => h.length === 0)) {
-    errors.push(
-      'Header row must include RollNo, Name, and at least one named subject column.'
-    );
-  }
-
-  const parsedStudents: StudentResult[] = [];
-  const seenRolls = new Set<string>();
-
-  for (let i = 1; i < rawLines.length; i++) {
-    const line = rawLines[i].trim();
-    if (!line) {
-      warnings.push(`Row ${i + 1}: Empty line skipped.`);
-      continue;
-    }
-
-    const parts = line.split(',').map((p) => p.trim());
-    if (parts.length < 3) {
-      errors.push(`Row ${i + 1}: Expected at least 3 columns (RollNo, Name, Marks).`);
-      continue;
-    }
-
-    const rollNumber = parts[0];
-    const name = parts[1];
-
-    if (!rollNumber || !name) {
-      errors.push(`Row ${i + 1}: Roll number and student name are required.`);
-      continue;
-    }
-
-    if (seenRolls.has(rollNumber.toLowerCase())) {
-      warnings.push(`Row ${i + 1}: Duplicate roll number "${rollNumber}" detected.`);
-    }
-    seenRolls.add(rollNumber.toLowerCase());
-
-    const rawMarks = parts.slice(2);
-    if (rawMarks.length !== subjectNames.length) {
-      warnings.push(
-        `Row ${i + 1} (${rollNumber}): Found ${rawMarks.length} mark values for ${subjectNames.length} subject columns.`
-      );
-    }
-
-    const marks = rawMarks.map((m, idx) => {
-      const num = parseFloat(m);
-      const colLabel = subjectNames[idx] || `Subject ${idx + 1}`;
-      if (isNaN(num)) {
-        errors.push(`Row ${i + 1} (${rollNumber}): "${m}" in ${colLabel} is not numeric.`);
-        return 0;
-      }
-      if (num < 0 || num > 100) {
-        errors.push(
-          `Row ${i + 1} (${rollNumber}): Mark ${num} in ${colLabel} is outside valid 0–100 range.`
-        );
-      }
-      return num;
-    });
-
-    const subjects = marks.map((m, idx) => {
-      const passed = m >= 40;
-      let grade = 'F';
-      if (m >= 90) grade = 'O';
-      else if (m >= 80) grade = 'A+';
-      else if (m >= 70) grade = 'A';
-      else if (m >= 60) grade = 'B+';
-      else if (m >= 50) grade = 'B';
-      else if (m >= 40) grade = 'P';
-
-      return {
-        subjectName: subjectNames[idx] || `Subject ${idx + 1}`,
-        marks: m,
-        maxMarks: 100,
-        grade,
-        passed,
-      };
-    });
-
-    const totalMarks = marks.reduce((acc, curr) => acc + curr, 0);
-    const maxTotalMarks = subjects.length * 100;
-    const percentage = parseFloat(((totalMarks / maxTotalMarks) * 100).toFixed(2));
-    const failedSubjectsCount = subjects.filter((s) => !s.passed).length;
-    const status = failedSubjectsCount === 0 ? 'PASS' : 'FAIL';
-    const sgpa = parseFloat((percentage / 9.5).toFixed(2));
-
-    parsedStudents.push({
-      rollNumber,
-      name,
-      subjects,
-      totalMarks,
-      maxTotalMarks,
-      percentage,
-      sgpa,
-      status,
-      failedSubjectsCount,
-    });
-  }
-
-  parsedStudents.sort((a, b) => b.totalMarks - a.totalMarks);
-  parsedStudents.forEach((st, idx) => {
-    st.rank = idx + 1;
-  });
-
-  if (parsedStudents.length === 0 && errors.length === 0) {
-    errors.push('Could not parse any valid student rows.');
-  }
-
-  const backlogStudentsCount = parsedStudents.filter((s) => s.status === 'FAIL').length;
-  if (backlogStudentsCount > 0) {
-    warnings.push(
-      `${backlogStudentsCount} student(s) scored below 40 in one or more subjects and will be flagged as BACKLOG.`
-    );
-  }
-
-  return {
-    students: parsedStudents,
-    subjectHeaders: subjectNames,
-    columnCount: headers.length,
-    errors,
-    warnings,
-  };
 }
 
 export const UploadSection: React.FC<UploadSectionProps> = ({
@@ -190,28 +35,61 @@ export const UploadSection: React.FC<UploadSectionProps> = ({
   const [isDragging, setIsDragging] = useState(false);
   const [validation, setValidation] = useState<ValidationResult | null>(null);
   const [isCommitted, setIsCommitted] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   const runStageValidation = (text: string, sourceName: string) => {
     setFileName(sourceName);
     setCsvText(text);
     setIsCommitted(false);
-    const result = analyzeAndParseCsv(text);
+    setSaveError(null);
+    const result = analyzeCsvText(text);
     setValidation(result);
   };
 
   const handleSelectedFile = (file: File) => {
-    if (!file.name.toLowerCase().endsWith('.csv')) {
+    const lower = file.name.toLowerCase();
+    const isCsv = lower.endsWith('.csv');
+    const isExcel = lower.endsWith('.xlsx') || lower.endsWith('.xls');
+
+    if (!isCsv && !isExcel) {
       setFileName(file.name);
       setIsCommitted(false);
       setValidation({
         students: [],
         subjectHeaders: [],
         columnCount: 0,
+        format: 'wide',
         errors: [
-          `Unsupported file "${file.name}". Only .csv (Comma-Separated Values) files are supported.`,
+          `Unsupported file "${file.name}". Supported formats: .csv, .xlsx, .xls.`,
         ],
         warnings: [],
       });
+      return;
+    }
+
+    if (isExcel) {
+      const reader = new FileReader();
+      reader.onload = (event) => {
+        const buffer = event.target?.result;
+        if (!(buffer instanceof ArrayBuffer)) return;
+        setFileName(file.name);
+        setCsvText('');
+        setIsCommitted(false);
+        setSaveError(null);
+        setValidation(analyzeExcelBuffer(buffer));
+      };
+      reader.onerror = () => {
+        setValidation({
+          students: [],
+          subjectHeaders: [],
+          columnCount: 0,
+          format: 'wide',
+          errors: [`Unable to read "${file.name}". Please verify file permissions and try again.`],
+          warnings: [],
+        });
+      };
+      reader.readAsArrayBuffer(file);
       return;
     }
 
@@ -225,6 +103,7 @@ export const UploadSection: React.FC<UploadSectionProps> = ({
         students: [],
         subjectHeaders: [],
         columnCount: 0,
+        format: 'wide',
         errors: [`Unable to read "${file.name}". Please verify file permissions and try again.`],
         warnings: [],
       });
@@ -259,15 +138,12 @@ export const UploadSection: React.FC<UploadSectionProps> = ({
     }
   };
 
-  const handleLoadSample = () => {
-    runStageValidation(SAMPLE_CSV_TEMPLATE, 'sample_7th_sem_roster.csv');
-  };
-
   const handleClearFile = () => {
     setFileName(null);
     setCsvText('');
     setValidation(null);
     setIsCommitted(false);
+    setSaveError(null);
     if (fileInputRef.current) {
       fileInputRef.current.value = '';
     }
@@ -277,12 +153,20 @@ export const UploadSection: React.FC<UploadSectionProps> = ({
     runStageValidation(csvText, fileName ?? 'pasted_marks_roster.csv');
   };
 
-  const handleProcessResults = () => {
+  const handleProcessResults = async () => {
     if (!validation || validation.errors.length > 0 || validation.students.length === 0) {
       return;
     }
-    onDataParsed(validation.students);
-    setIsCommitted(true);
+    setIsSaving(true);
+    setSaveError(null);
+    try {
+      await onDataParsed(validation.students, fileName ?? 'upload.csv');
+      setIsCommitted(true);
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : 'Failed to save results to database.');
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   const canProcess =
@@ -330,7 +214,8 @@ export const UploadSection: React.FC<UploadSectionProps> = ({
 
             <h3 className="osras-card-title">Drag and drop your result file here</h3>
             <p className="text-sm text-ink-muted mt-1">
-              Supported format: <span className="font-semibold text-ink">CSV (.csv)</span> UTF-8 comma-separated files
+              Supported formats: <span className="font-semibold text-ink">CSV (.csv)</span> and{' '}
+              <span className="font-semibold text-ink">Excel (.xlsx, .xls)</span> (wide &amp; long rosters)
             </p>
 
             <div className="mt-5 flex flex-wrap justify-center gap-3">
@@ -340,20 +225,11 @@ export const UploadSection: React.FC<UploadSectionProps> = ({
                 <input
                   ref={fileInputRef}
                   type="file"
-                  accept=".csv"
+                  accept=".csv,.xlsx,.xls"
                   className="hidden"
                   onChange={handleFileInputChange}
                 />
               </label>
-
-              <button
-                type="button"
-                onClick={handleLoadSample}
-                className="osras-btn-secondary"
-              >
-                <Database className="w-4 h-4 text-ink-muted" />
-                <span>Load Sample Data</span>
-              </button>
             </div>
           </div>
 
@@ -426,7 +302,7 @@ export const UploadSection: React.FC<UploadSectionProps> = ({
               <li className="flex items-start gap-2.5">
                 <span className="w-2 h-2 rounded-full bg-success mt-1.5 shrink-0" />
                 <span>
-                  <strong>Numeric Scores Only:</strong> All subject marks must be numeric values.
+                  <strong>Numeric Scores &amp; Exam Codes:</strong> Supports 0–100 marks as well as <span className="font-mono text-xs">AB</span>, <span className="font-mono text-xs">MP</span>, <span className="font-mono text-xs">WH</span>, and <span className="font-mono text-xs">RA</span>.
                 </span>
               </li>
               <li className="flex items-start gap-2.5">
@@ -620,17 +496,15 @@ export const UploadSection: React.FC<UploadSectionProps> = ({
       )}
 
       {/* SECTION 6: ACTIONS */}
+      {saveError && (
+        <div className="p-4 rounded-lg bg-red-50 border border-red-200 text-sm text-danger flex items-center gap-2">
+          <AlertCircle className="w-4 h-4 shrink-0" />
+          <span>{saveError}</span>
+        </div>
+      )}
+
       <section className="osras-card p-5 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-3">
-          <button
-            type="button"
-            onClick={handleLoadSample}
-            className="osras-btn-secondary"
-          >
-            <Database className="w-4 h-4 text-ink-muted" />
-            <span>Load Sample Data</span>
-          </button>
-
           <button
             type="button"
             onClick={handleClearFile}
@@ -655,11 +529,13 @@ export const UploadSection: React.FC<UploadSectionProps> = ({
           <button
             type="button"
             onClick={handleProcessResults}
-            disabled={!canProcess}
+            disabled={!canProcess || isSaving}
             className="osras-btn-primary"
           >
             <Play className="w-4 h-4" />
-            <span>{isCommitted ? 'Results Processed' : 'Process Results'}</span>
+            <span>
+              {isSaving ? 'Saving to Database...' : isCommitted ? 'Results Saved' : 'Process Results'}
+            </span>
           </button>
         </div>
       </section>
