@@ -1,5 +1,5 @@
-import React, { useRef, useState } from 'react';
-import { StudentResult } from '../types';
+import React, { useEffect, useRef, useState } from 'react';
+import { DepartmentOption, SemesterOption, StudentResult } from '../types';
 import {
   analyzeCsvText,
   analyzeExcelBuffer,
@@ -18,14 +18,34 @@ import {
   FileSpreadsheet,
   Columns,
   Users,
+  Building2,
+  Calendar,
+  ChevronDown,
 } from 'lucide-react';
 
 interface UploadSectionProps {
-  onDataParsed: (students: StudentResult[], fileName: string) => Promise<void>;
+  departments: DepartmentOption[];
+  semesters: SemesterOption[];
+  selectedDepartmentId: number;
+  onChangeDepartmentId: (id: number) => void;
+  selectedSemesterId: number;
+  onChangeSemesterId: (id: number) => void;
+  onDataParsed: (
+    students: StudentResult[],
+    fileName: string,
+    targetSemesterId: number,
+    targetDepartmentId: number
+  ) => Promise<void>;
   onSwitchToOverview: () => void;
 }
 
 export const UploadSection: React.FC<UploadSectionProps> = ({
+  departments,
+  semesters,
+  selectedDepartmentId,
+  onChangeDepartmentId,
+  selectedSemesterId,
+  onChangeSemesterId,
   onDataParsed,
   onSwitchToOverview,
 }) => {
@@ -37,6 +57,16 @@ export const UploadSection: React.FC<UploadSectionProps> = ({
   const [isCommitted, setIsCommitted] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+
+  const selectedDeptName =
+    departments.find((d) => d.id === selectedDepartmentId)?.name ?? 'Selected Course';
+  const selectedSemLabel =
+    semesters.find((s) => s.id === selectedSemesterId)?.label ?? 'Selected Semester';
+
+  useEffect(() => {
+    setIsCommitted(false);
+    setSaveError(null);
+  }, [selectedDepartmentId, selectedSemesterId]);
 
   const runStageValidation = (text: string, sourceName: string) => {
     setFileName(sourceName);
@@ -160,7 +190,12 @@ export const UploadSection: React.FC<UploadSectionProps> = ({
     setIsSaving(true);
     setSaveError(null);
     try {
-      await onDataParsed(validation.students, fileName ?? 'upload.csv');
+      await onDataParsed(
+        validation.students,
+        fileName ?? 'upload.csv',
+        selectedSemesterId,
+        selectedDepartmentId
+      );
       setIsCommitted(true);
     } catch (err) {
       setSaveError(err instanceof Error ? err.message : 'Failed to save results to database.');
@@ -176,23 +211,66 @@ export const UploadSection: React.FC<UploadSectionProps> = ({
 
   return (
     <div className="space-y-6 max-w-6xl mx-auto">
-      {/* SECTION 1: PAGE HEADER */}
-      <section className="osras-card p-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h2 className="osras-page-title">Upload Examination Results</h2>
-          <p className="text-sm text-ink-muted mt-1">
-            Import, validate and process student examination records.
-          </p>
+      {/* SECTION 1: PAGE HEADER & TARGET SCOPE */}
+      <section className="osras-card p-6 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+          <div>
+            <h2 className="osras-page-title">Upload Examination Results</h2>
+            <p className="text-sm text-ink-muted mt-1">
+              Import, validate and save student examination records exclusively to the selected course and semester.
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={onSwitchToOverview}
+            className="osras-btn-secondary self-start sm:self-auto"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            <span>Back to Class Overview</span>
+          </button>
         </div>
 
-        <button
-          type="button"
-          onClick={onSwitchToOverview}
-          className="osras-btn-secondary self-start sm:self-auto"
-        >
-          <ArrowLeft className="w-4 h-4" />
-          <span>Back to Class Overview</span>
-        </button>
+        <div className="pt-4 border-t border-line flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div className="text-xs font-semibold uppercase tracking-wider text-ink-muted">
+            Target Course &amp; Semester
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="relative flex items-center w-full sm:w-auto">
+              <Building2 className="w-4 h-4 text-ink-muted absolute left-3 pointer-events-none" />
+              <select
+                aria-label="Target department or course"
+                value={selectedDepartmentId}
+                onChange={(e) => onChangeDepartmentId(Number(e.target.value))}
+                className="osras-select w-full sm:w-auto pl-9 pr-8"
+              >
+                {departments.map((dept) => (
+                  <option key={dept.id} value={dept.id}>
+                    {dept.name}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown className="w-4 h-4 text-ink-muted absolute right-2.5 pointer-events-none" />
+            </div>
+
+            <div className="relative flex items-center w-full sm:w-auto">
+              <Calendar className="w-4 h-4 text-ink-muted absolute left-3 pointer-events-none" />
+              <select
+                aria-label="Target semester"
+                value={selectedSemesterId}
+                onChange={(e) => onChangeSemesterId(Number(e.target.value))}
+                className="osras-select w-full sm:w-auto pl-9 pr-8"
+              >
+                {semesters.map((sem) => (
+                  <option key={sem.id} value={sem.id}>
+                    {sem.label}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown className="w-4 h-4 text-ink-muted absolute right-2.5 pointer-events-none" />
+            </div>
+          </div>
+        </div>
       </section>
 
       {/* SECTIONS 2 & 3 */}
@@ -357,13 +435,13 @@ export const UploadSection: React.FC<UploadSectionProps> = ({
                 <div className="text-sm text-ink">
                   <p className="font-semibold">
                     {isCommitted
-                      ? `Processed ${validation.students.length} student records into Class Overview.`
-                      : `Ready to process ${validation.students.length} valid student records across ${validation.subjectHeaders.length} subjects.`}
+                      ? `Saved ${validation.students.length} student records to ${selectedDeptName} — ${selectedSemLabel}.`
+                      : `Ready to save ${validation.students.length} valid student records across ${validation.subjectHeaders.length} subjects to ${selectedDeptName} — ${selectedSemLabel}.`}
                   </p>
                   <p className="osras-caption mt-0.5">
                     {isCommitted
-                      ? 'Your dashboard KPIs, charts, and student ledger have been updated.'
-                      : 'Review the data preview below and click "Process Results" to update the dashboard.'}
+                      ? 'Only this course and semester will display these uploaded records.'
+                      : 'Review the data preview below and click "Process Results" to save to the database.'}
                   </p>
                 </div>
               </div>

@@ -11,22 +11,29 @@ export function computeGrade(marks) {
 }
 
 export async function getStudentsWithMarks(semesterId = 1, deptId = null) {
-  const params = [semesterId];
-  let deptFilterSql = '';
+  const studentParams = [semesterId, semesterId];
+  let courseDeptFilter = '';
   if (deptId) {
-    deptFilterSql = 'WHERE s.dept_id = ?';
-    params.push(deptId);
+    courseDeptFilter = 'AND c.dept_id = ?';
+    studentParams.push(deptId);
   }
 
   const [students] = await pool.query(
     `SELECT s.id, s.roll_number AS rollNumber, s.full_name AS name, s.dept_id AS deptId,
             rs.sgpa, rs.cgpa, rs.total_backlogs AS totalBacklogs, rs.result_status AS resultStatus
      FROM students s
-     LEFT JOIN result_semesters rs
+     INNER JOIN result_semesters rs
        ON rs.student_id = s.id AND rs.semester_id = ?
-     ${deptFilterSql}
+     WHERE EXISTS (
+       SELECT 1
+       FROM student_marks sm
+       INNER JOIN courses c ON c.id = sm.course_id
+       WHERE sm.student_id = s.id
+         AND sm.semester_id = ?
+         ${courseDeptFilter}
+     )
      ORDER BY s.roll_number ASC`,
-    params
+    studentParams
   );
 
   const [prevRows] = await pool.query(
@@ -42,6 +49,11 @@ export async function getStudentsWithMarks(semesterId = 1, deptId = null) {
     prevRows.map((r) => [r.studentId, Number(r.sgpa)])
   );
 
+  const marksParams = [semesterId];
+  if (deptId) {
+    marksParams.push(deptId);
+  }
+
   const [marksRows] = await pool.query(
     `SELECT sm.student_id AS studentId, c.course_code AS courseCode, c.course_name AS subjectName,
             c.credits, (c.max_internal_marks + c.max_external_marks) AS maxMarks,
@@ -49,8 +61,9 @@ export async function getStudentsWithMarks(semesterId = 1, deptId = null) {
      FROM student_marks sm
      INNER JOIN courses c ON c.id = sm.course_id
      WHERE sm.semester_id = ?
+       ${courseDeptFilter}
      ORDER BY c.id ASC`,
-    [semesterId]
+    marksParams
   );
 
   const marksByStudent = new Map();
@@ -130,6 +143,12 @@ export async function saveBulkResults(
   try {
     await conn.beginTransaction();
 
+    const [semInfo] = await conn.query(
+      'SELECT semester_num AS semesterNum FROM semesters WHERE id = ? LIMIT 1',
+      [semesterId]
+    );
+    const semesterNum = semInfo.length > 0 ? Number(semInfo[0].semesterNum) : 7;
+
     let successCount = 0;
     for (const student of records) {
       const [existingStudents] = await conn.query(
@@ -140,15 +159,14 @@ export async function saveBulkResults(
       let studentId;
       if (existingStudents.length > 0) {
         studentId = existingStudents[0].id;
-        await conn.query('UPDATE students SET full_name = ?, dept_id = ? WHERE id = ?', [
-          student.name,
-          deptId,
-          studentId,
-        ]);
+        await conn.query(
+          'UPDATE students SET full_name = ?, current_semester = GREATEST(current_semester, ?) WHERE id = ?',
+          [student.name, semesterNum, studentId]
+        );
       } else {
         const [inserted] = await conn.query(
-          'INSERT INTO students (dept_id, batch_id, roll_number, full_name, current_semester) VALUES (?, 1, ?, ?, 7)',
-          [deptId, student.rollNumber, student.name]
+          'INSERT INTO students (dept_id, batch_id, roll_number, full_name, current_semester) VALUES (?, 1, ?, ?, ?)',
+          [deptId, student.rollNumber, student.name, semesterNum]
         );
         studentId = inserted.insertId;
       }
@@ -162,12 +180,12 @@ export async function saveBulkResults(
         const courseCode = sub.courseCode ? String(sub.courseCode).trim() : null;
         const [existingCourses] = courseCode
           ? await conn.query(
-              'SELECT id, credits FROM courses WHERE course_code = ? OR course_name = ? LIMIT 1',
-              [courseCode, sub.subjectName]
+              'SELECT id, credits FROM courses WHERE dept_id = ? AND semester_num = ? AND (course_code = ? OR course_name = ?) LIMIT 1',
+              [deptId, semesterNum, courseCode, sub.subjectName]
             )
           : await conn.query(
-              'SELECT id, credits FROM courses WHERE course_name = ? LIMIT 1',
-              [sub.subjectName]
+              'SELECT id, credits FROM courses WHERE dept_id = ? AND semester_num = ? AND course_name = ? LIMIT 1',
+              [deptId, semesterNum, sub.subjectName]
             );
 
         let courseId;
@@ -176,15 +194,25 @@ export async function saveBulkResults(
           courseId = existingCourses[0].id;
           credits = Number(sub.credits || existingCourses[0].credits);
         } else {
-          const generatedCode =
-            courseCode ||
-            `C_${sub.subjectName
+          const slug =
+            sub.subjectName
               .replace(/[^A-Za-z0-9]/g, '')
               .slice(0, 8)
-              .toUpperCase()}_${Date.now() % 1000}`;
+              .toUpperCase() || 'SUB';
+          const candidateCode =
+            courseCode || `D${deptId}S${semesterNum}_${slug}_${Date.now() % 1000}`;
+          const [codeInUse] = await conn.query(
+            'SELECT id FROM courses WHERE course_code = ? LIMIT 1',
+            [candidateCode]
+          );
+          const finalCode =
+            codeInUse.length > 0
+              ? `D${deptId}S${semesterNum}_${candidateCode}`.slice(0, 30)
+              : candidateCode.slice(0, 30);
+
           const [insertedCourse] = await conn.query(
-            'INSERT INTO courses (dept_id, course_code, course_name, semester_num, credits) VALUES (1, ?, ?, 7, ?)',
-            [generatedCode, sub.subjectName, credits]
+            'INSERT INTO courses (dept_id, course_code, course_name, semester_num, credits) VALUES (?, ?, ?, ?, ?)',
+            [deptId, finalCode, sub.subjectName, semesterNum, credits]
           );
           courseId = insertedCourse.insertId;
         }

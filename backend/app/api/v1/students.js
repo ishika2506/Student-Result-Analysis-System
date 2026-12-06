@@ -38,6 +38,7 @@ router.get('/', async (req, res, next) => {
 router.get('/:rollNumber', async (req, res, next) => {
   try {
     const semesterId = Number(req.query.semesterId || 1);
+    const deptId = req.query.deptId ? Number(req.query.deptId) : null;
     if (req.user.role === 'STUDENT') {
       const ownRoll = await getRollNumberForUser(req.user.sub);
       if (!ownRoll || ownRoll.toLowerCase() !== req.params.rollNumber.toLowerCase()) {
@@ -45,7 +46,7 @@ router.get('/:rollNumber', async (req, res, next) => {
       }
     }
 
-    const students = await getStudentsWithMarks(semesterId);
+    const students = await getStudentsWithMarks(semesterId, deptId);
     const student = students.find(
       (s) => s.rollNumber.toLowerCase() === req.params.rollNumber.toLowerCase()
     );

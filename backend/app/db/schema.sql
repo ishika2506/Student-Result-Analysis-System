@@ -125,7 +125,9 @@ CREATE TABLE IF NOT EXISTS upload_logs (
 -- ============================================================================
 
 INSERT IGNORE INTO departments (id, code, name) VALUES
-  (1, 'CSE', 'B.Tech CSE (AI & Data Science)');
+  (1, 'CSE', 'B.Tech CSE (AI & Data Science)'),
+  (2, 'IT', 'B.Tech Information Technology'),
+  (3, 'ECE', 'B.Tech Electronics & Communication');
 
 INSERT IGNORE INTO batches (id, regulation_year, start_year, end_year) VALUES
   (1, 'R23', 2023, 2027);

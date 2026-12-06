@@ -27,7 +27,7 @@ const AuthenticatedPortal: React.FC<{ user: AuthUser; onLogout: () => void }> = 
   const [selectedStudent, setSelectedStudent] = useState<StudentResult | null>(null);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState<boolean>(false);
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState<boolean>(false);
-  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [isInitialLoad, setIsInitialLoad] = useState<boolean>(true);
   const [apiError, setApiError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -35,7 +35,6 @@ const AuthenticatedPortal: React.FC<{ user: AuthUser; onLogout: () => void }> = 
   }, [user.role]);
 
   const loadData = useCallback(async (semesterId: number, deptId: number) => {
-    setIsLoading(true);
     setApiError(null);
     try {
       const [meta, studentList] = await Promise.all([
@@ -57,22 +56,33 @@ const AuthenticatedPortal: React.FC<{ user: AuthUser; onLogout: () => void }> = 
           : 'Unable to load data from backend API.'
       );
     } finally {
-      setIsLoading(false);
+      setIsInitialLoad(false);
     }
   }, []);
 
   useEffect(() => {
+    setSelectedStudent(null);
     loadData(selectedSemesterId, selectedDepartmentId);
   }, [selectedSemesterId, selectedDepartmentId, loadData]);
 
-  const handleDataParsed = async (newStudents: StudentResult[], fileName: string) => {
+  const handleDataParsed = async (
+    newStudents: StudentResult[],
+    fileName: string,
+    targetSemesterId: number,
+    targetDepartmentId: number
+  ) => {
     const updatedStudents = await uploadBulkResults(
       newStudents,
-      selectedSemesterId,
-      selectedDepartmentId,
+      targetSemesterId,
+      targetDepartmentId,
       fileName
     );
-    setStudents(updatedStudents);
+    if (
+      targetSemesterId === selectedSemesterId &&
+      targetDepartmentId === selectedDepartmentId
+    ) {
+      setStudents(updatedStudents);
+    }
   };
 
   const handleRefreshData = () => {
@@ -122,7 +132,7 @@ const AuthenticatedPortal: React.FC<{ user: AuthUser; onLogout: () => void }> = 
             </div>
           )}
 
-          {isLoading ? (
+          {isInitialLoad ? (
             <div className="osras-card p-12 text-center text-sm text-ink-muted">
               Loading student records from database...
             </div>
@@ -143,6 +153,12 @@ const AuthenticatedPortal: React.FC<{ user: AuthUser; onLogout: () => void }> = 
 
               {activeTab === 'upload' && !isStudent && (
                 <UploadSection
+                  departments={departments}
+                  semesters={semesters}
+                  selectedDepartmentId={selectedDepartmentId}
+                  onChangeDepartmentId={setSelectedDepartmentId}
+                  selectedSemesterId={selectedSemesterId}
+                  onChangeSemesterId={setSelectedSemesterId}
                   onDataParsed={handleDataParsed}
                   onSwitchToOverview={() => setActiveTab('overview')}
                 />

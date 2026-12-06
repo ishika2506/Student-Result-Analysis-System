@@ -469,64 +469,70 @@ export const ClassOverview: React.FC<ClassOverviewProps> = ({
           </div>
 
           <div className="h-72 w-full mt-4">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart
-                data={subjectChartData}
-                margin={{ top: 12, right: 16, left: 4, bottom: 16 }}
-              >
-                <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
-                <XAxis
-                  dataKey="subject"
-                  stroke="#64748B"
-                  fontSize={12}
-                  tickLine={false}
-                  axisLine={{ stroke: '#E2E8F0' }}
-                  label={{
-                    value: 'Subjects',
-                    position: 'insideBottom',
-                    offset: -10,
-                    fontSize: 12,
-                    fill: '#64748B',
-                  }}
-                />
-                <YAxis
-                  domain={[0, 100]}
-                  stroke="#64748B"
-                  fontSize={12}
-                  tickLine={false}
-                  axisLine={{ stroke: '#E2E8F0' }}
-                  label={{
-                    value: 'Avg Marks',
-                    angle: -90,
-                    position: 'insideLeft',
-                    fontSize: 12,
-                    fill: '#64748B',
-                  }}
-                />
-                <Tooltip
-                  formatter={(value) => [`${value ?? 0} / 100`, 'Average Marks']}
-                  labelFormatter={(_, payload) => {
-                    const first = payload && payload[0];
-                    const point = first?.payload as SubjectAveragePoint | undefined;
-                    return point?.fullName ?? '';
-                  }}
-                  contentStyle={{
-                    backgroundColor: '#FFFFFF',
-                    border: '1px solid #E2E8F0',
-                    borderRadius: '8px',
-                    fontSize: '12px',
-                    color: '#172033',
-                    boxShadow: '0 4px 12px rgba(20, 43, 82, 0.08)',
-                  }}
-                />
-                <Bar
-                  dataKey="average"
-                  fill="#2563EB"
-                  radius={[6, 6, 0, 0]}
-                  maxBarSize={44}
-                />
-              </BarChart>
-            </ResponsiveContainer>
+            {subjectChartData.length === 0 ? (
+              <div className="h-full flex items-center justify-center text-sm text-ink-muted">
+                No subject marks recorded for this course and semester yet.
+              </div>
+            ) : (
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart
+                  data={subjectChartData}
+                  margin={{ top: 12, right: 16, left: 4, bottom: 16 }}
+                >
+                  <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
+                  <XAxis
+                    dataKey="subject"
+                    stroke="#64748B"
+                    fontSize={12}
+                    tickLine={false}
+                    axisLine={{ stroke: '#E2E8F0' }}
+                    label={{
+                      value: 'Subjects',
+                      position: 'insideBottom',
+                      offset: -10,
+                      fontSize: 12,
+                      fill: '#64748B',
+                    }}
+                  />
+                  <YAxis
+                    domain={[0, 100]}
+                    stroke="#64748B"
+                    fontSize={12}
+                    tickLine={false}
+                    axisLine={{ stroke: '#E2E8F0' }}
+                    label={{
+                      value: 'Avg Marks',
+                      angle: -90,
+                      position: 'insideLeft',
+                      fontSize: 12,
+                      fill: '#64748B',
+                    }}
+                  />
+                  <Tooltip
+                    formatter={(value) => [`${value ?? 0} / 100`, 'Average Marks']}
+                    labelFormatter={(_, payload) => {
+                      const first = payload && payload[0];
+                      const point = first?.payload as SubjectAveragePoint | undefined;
+                      return point?.fullName ?? '';
+                    }}
+                    contentStyle={{
+                      backgroundColor: '#FFFFFF',
+                      border: '1px solid #E2E8F0',
+                      borderRadius: '8px',
+                      fontSize: '12px',
+                      color: '#172033',
+                      boxShadow: '0 4px 12px rgba(20, 43, 82, 0.08)',
+                    }}
+                  />
+                  <Bar
+                    dataKey="average"
+                    fill="#2563EB"
+                    radius={[6, 6, 0, 0]}
+                    maxBarSize={44}
+                  />
+                </BarChart>
+              </ResponsiveContainer>
+            )}
           </div>
         </section>
 
